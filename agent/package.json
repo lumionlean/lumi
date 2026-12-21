@@ -1,0 +1,26 @@
+{
+  "name": "@lumi/agent",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "dev": "tsx watch src/main.ts",
+    "check": "tsc --noEmit -p .",
+    "e2e": "tsx scripts/e2e.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@lumi/shared": "*",
+    "@solana/web3.js": "^1.99.0",
+    "bs58": "^6.0.0",
+    "pg": "^8.23.1",
+    "tweetnacl": "^1.0.3",
+    "tsx": "^4.23.16"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.11.0",
+    "typescript": "^5.7.0"
+  }
+}

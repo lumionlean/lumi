@@ -1,0 +1,5 @@
+{
+  "name": "lumi",
+  "private": true,
+  "workspaces": ["shared", "web", "agent"]
+}

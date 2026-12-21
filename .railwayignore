@@ -1,0 +1,8 @@
+# Railway uploads from the repo root (the agent needs the shared workspace); keep the rest out
+vault/
+brand/
+docs/
+web/dist/
+web/public/
+agent/.data/
+node_modules/

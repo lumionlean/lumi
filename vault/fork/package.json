@@ -1,0 +1,10 @@
+{
+  "name": "lumi-vault-fork",
+  "private": true,
+  "type": "module",
+  "description": "Day 0: a real Jupiter swap relayed by the vault on a surfpool mainnet fork",
+  "dependencies": {
+    "@solana/web3.js": "^1.98.0",
+    "@solana/spl-token": "^0.4.9"
+  }
+}

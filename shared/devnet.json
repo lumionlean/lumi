@@ -1,0 +1,86 @@
+{
+  "network": "devnet",
+  "lumi": "9WPAttXCnGvuUauppFnfjA9Fwx3UXkAXkmq9Qqa1KYjm",
+  "exchange": "CQ3wRckUsgi38KnRVq2EfFHzrEz8hZb2MkvGtGxpXQk2",
+  "feeOwner": "94UX9jD9agUcXvJCQAKfxbRhED1Bj5nNPiwqJt46KEvW",
+  "tokens": {
+    "USDC": {
+      "mint": "HCT8UFam8WNLGRpspwfyqE1Hr3XbLGSrSyqndVAzZBpM",
+      "decimals": 6,
+      "poolAuth": "3JD8XEaxnTFzLX8LTLLZWECAGF7HX7qLNKmXoJXYK4ws",
+      "poolBump": 255,
+      "pool": "5svkCr8GL6j3wuweRy2qquf19QW47Y2zBBbWuGcYfQrR"
+    },
+    "SOL": {
+      "mint": "4WrncHoic4DkZAq6hKLyWKbWLKMu689e9gZa5NpAzUa8",
+      "decimals": 9,
+      "poolAuth": "C3MKigSJzoMDkjc1VFQN8iu615X4iSksskcVpWbaYPiK",
+      "poolBump": 253,
+      "pool": "BCpbxaHCw4XbNUCkm5Xu7g7DENsiwkYQYvdMvywz9ZKA"
+    },
+    "JitoSOL": {
+      "mint": "81LQMgGaaCcjnzKPxCDkbFjEfwT2rVe6cD3beWjztajc",
+      "decimals": 9,
+      "poolAuth": "ACyTCHwRpjMpQjtDhnZ2wz7nNQHu4TjGKwcz2h1inGTm",
+      "poolBump": 254,
+      "pool": "7Qf6qweqghrnRiDbJ3A5Tbn8iqNGw3xq9Moc9WXfCuxQ"
+    },
+    "JUP": {
+      "mint": "92AMheQKoZgmYzdZtGPtfayZSsxngeX61gPaXqr3bEHK",
+      "decimals": 6,
+      "poolAuth": "BN5He4swfTxi9VnhavDVpQMzoMqgzncDmgWTFdx1jkST",
+      "poolBump": 252,
+      "pool": "FSF92LMjsdZ2GtwpcDYWT36bN5NuXhWVt7a65DSE6Sr3"
+    },
+    "RAY": {
+      "mint": "GEfKm3tFRsrnkHejMrqiVWgrda3mNUKbDcNhtXo8rUGr",
+      "decimals": 6,
+      "poolAuth": "DT7JQGjoGwNpvaxgYe7F7LUiBaeZQuPvyEbFbEvApCxQ",
+      "poolBump": 255,
+      "pool": "GRCnAVkPuCKB56GwVQxmW93tNcLoj7n4oiJ7Ca3pKXR4"
+    },
+    "PYTH": {
+      "mint": "C55PSU8tavA6o9sjcpRRBsS7Q6m1HHJwGygr8GasBgZu",
+      "decimals": 6,
+      "poolAuth": "2PMAnCUP11YdUPQUJgXC2mQg4ujgn3WZN1HGK4qQFVN8",
+      "poolBump": 255,
+      "pool": "AiAkchcV5waL5T4ub4ugJVLzKJy6C9Ykk4B5HMrTyTE8"
+    },
+    "USELESS": {
+      "mint": "AmxmtpEDrg6GffrUj5t5547rCuhy9SLpb6DeDhowb2S1",
+      "decimals": 6,
+      "poolAuth": "B7Ud2W7JUsKc2CZm2Q23kcZrTWnsTyr25Wm53CNbMs4T",
+      "poolBump": 255,
+      "pool": "HQcHzwso7qzP58ccGnmLBtTSGRGXsC8TLoruQedCGrbv"
+    },
+    "MIHAO": {
+      "mint": "BwrUN47LT2LPGKqXt4jzvWu9CQs4wfd6QCCM8tChL9sQ",
+      "decimals": 6,
+      "poolAuth": "3FqoGQ7jiMssijWyDP1AvzLTFzki4YDdJtdUaTK2Ei49",
+      "poolBump": 254,
+      "pool": "8Qtsa6vUGXGszgfnaFFz3MX3gpMzSXUnMzQc2wt6JYFn"
+    },
+    "LAMPORT": {
+      "mint": "GcBddXTm26Fie5ZWQ6LCcxYSZyfiKYXNSWAVch7339ML",
+      "decimals": 6,
+      "poolAuth": "6hKHirmUKmL329KdZ4yEjuRn9hXFDYP3xiWEZ55waTdP",
+      "poolBump": 254,
+      "pool": "E7ihK5Jzbz6p21tzUd51QJKEs4ZKtS2Egndp7AHV3fW8"
+    },
+    "INSTAR": {
+      "mint": "3qhEecu9kf9rAcdCJCiLFJmWk68LwUvo1gtCHfdc2mWJ",
+      "decimals": 6,
+      "poolAuth": "4zeZeNHvTtXAT46JKEvVtNQjmUsjUdMumhvB2GNrtpys",
+      "poolBump": 253,
+      "pool": "FMVqN4ZDzFbuD83Zcy84kzt6USS8fh1ug3zgmXULsjZE"
+    },
+    "SOLC": {
+      "mint": "H4kkjqjVsuJvukmWJe1jSr3qN9KCbZoTNhK4REaA8V5G",
+      "decimals": 6,
+      "poolAuth": "EFZLZ5tmwh5oVdfw5nZPeV2QqSUpiXHkpjx8gAnoNqPD",
+      "poolBump": 252,
+      "pool": "woHfD9TBCZSRghLp7ZQSMmSECDezoffQUn4t3R7FqRL"
+    }
+  },
+  "feeToken": "CmQAfQCERWnkJTmy8Q15CvZSu5nubB7cfqHSZXShHh79"
+}

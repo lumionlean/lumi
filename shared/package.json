@@ -1,0 +1,16 @@
+{
+  "name": "@lumi/shared",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./vault": "./vault.ts",
+    "./quant": "./quant.ts",
+    "./devnet.json": "./devnet.json",
+    "./jupiter": "./jupiter.ts"
+  },
+  "dependencies": {
+    "@solana/web3.js": "^1.99.0",
+    "buffer": "^6.0.3"
+  }
+}
