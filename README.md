@@ -1,4 +1,7 @@
-# Lumi
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/banner-dark.webp">
+  <img src="docs/img/banner-light.webp" alt="Lumi: a trader that works for you, inside your limits." width="100%">
+</picture>
 
 **An AI trading desk for Solana that can trade your tokens but can't take them.**
 
@@ -8,17 +11,14 @@ while you've paused it. Those rules are enforced on chain by a program written i
 
 This repo holds the vault, its proofs and the agent. The website is kept separately.
 
-> **Status:** running on Solana devnet with test tokens. Not on mainnet yet, and not audited. See [Status](#status).
+It runs on Solana devnet with test tokens. It isn't on mainnet yet and hasn't been audited.
 
 ## How it works
 
-```mermaid
-flowchart LR
-    owner([You]) -- "deposit, set limits,<br/>pause, withdraw" --> vault
-    agent([Lumi's agent]) -- "swap, nothing else" --> vault
-    vault["Vault program<br/>checks every limit"] -- "one route" --> jup[Jupiter]
-    jup -- "tokens back to the vault" --> vault
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/how-it-works-dark.svg">
+  <img src="docs/img/how-it-works-light.svg" alt="You own the vault: you deposit, set the limits, pause and withdraw. Lumi's agent can only swap inside those limits. The vault sends one swap at a time through Jupiter and checks its balances before and after; the tokens come back, or the swap is undone." width="100%">
+</picture>
 
 1. **You open a vault.** You pick the tokens it may hold (up to 8), the most one buy can spend, the most a day's buys
    can spend, and the largest share of a position one sale can take.
@@ -124,18 +124,6 @@ AGENT_KEY_FILE=path/to/agent.json npm start -w @lumi/agent
 It uses a built-in Postgres and the public devnet RPC unless told otherwise, and answers on
 `http://localhost:8787/health`. Keep key files outside the repo.
 [`docs/AGENT.md`](docs/AGENT.md) lists every setting and the API.
-
-## Status
-
-| | |
-|---|---|
-| ✅ | Vault program and proofs |
-| ✅ | Vault and agent running on devnet |
-| ✅ | Mainnet build tested against real Jupiter on a local copy |
-| ⬜ | Agent trading through Jupiter (today it uses a test exchange on devnet) |
-| ⬜ | Vault on mainnet |
-| ⬜ | Backtest of the strategy |
-| ⬜ | Proof that the compiled program matches its source |
 
 ## Docs
 
