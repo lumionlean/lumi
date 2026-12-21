@@ -4,6 +4,7 @@
 set -e
 cd "$(dirname "$0")/.."
 lake build
+lake build Program Mock Spike
 lake env lean scripts/CheckAxioms.lean
 mkdir -p build
 lake exe lean-svm build Program Program.entrypoint -o build/lumi.so

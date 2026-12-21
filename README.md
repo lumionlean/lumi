@@ -1,17 +1,148 @@
 # Lumi
 
-An AI trading desk for Solana. Lumi interviews you, picks the tools that fit (staking, slow growth, arbitrage,
-fast and risky) and builds your dashboard. Your tokens sit in a vault written in Lean: the agent can trade
-through Jupiter inside the limits you set. The rules are proven in Lean on a model of the vault, and the
-program's own Lean code is proven to keep them (`vault/Link/`). The compiled program is tested against the model.
+**An AI trading desk for Solana that can trade your tokens but can't take them.**
 
-- `vault/`: the on-chain vault, in Lean 4 with lean-svm: model and proofs (`Lumi/`), program (`Program.lean`),
-  tests (`Tests/`, `litesvm/`). Run everything with `vault/scripts/test.sh`.
-- `agent/`: Lumi's agent, a Node service that trades the vaults handed to it (devnet for now).
-- `shared/`: vault code used by the agent and the website.
-- `docs/AGENT.md`: the agent service: how it decides, its API, running it, Railway.
-- `docs/DEVNET.md`: the vault on devnet: addresses, builds, checks.
-- `docs/DAY0.md`: the test that a Lean vault can trade through Jupiter.
-- `docs/VAULT.md`: the vault's spec, its proved promises, and its tests.
+You say how you like to invest. Lumi turns that into a plan, and its agent trades it from a vault only you control.
+The agent can swap inside the limits you set, and nothing else: it can't withdraw, raise its own limits or trade
+while you've paused it. Those rules are enforced on chain by a program written in Lean 4, and proven in Lean.
 
-The website isn't in this repo.
+This repo holds the vault, its proofs and the agent. The website is kept separately.
+
+> **Status:** running on Solana devnet with test tokens. Not on mainnet yet, and not audited. See [Status](#status).
+
+## How it works
+
+```mermaid
+flowchart LR
+    owner([You]) -- "deposit, set limits,<br/>pause, withdraw" --> vault
+    agent([Lumi's agent]) -- "swap, nothing else" --> vault
+    vault["Vault program<br/>checks every limit"] -- "one route" --> jup[Jupiter]
+    jup -- "tokens back to the vault" --> vault
+```
+
+1. **You open a vault.** You pick the tokens it may hold (up to 8), the most one buy can spend, the most a day's buys
+   can spend, and the largest share of a position one sale can take.
+2. **You hand trading to the agent** by naming its key in the vault. You can take that back at any time.
+3. **The agent decides.** Every 15 seconds it reads live prices and chooses to buy, sell or wait. It records its
+   trades, skips and failures, each with a reason.
+4. **The vault checks.** It reads its balances before and after the swap, and rejects the whole transaction if a
+   limit was broken.
+
+| | Owner | Agent | Anyone else |
+|---|:---:|:---:|:---:|
+| Swap within the limits | | ✓ | |
+| Withdraw, even while paused | ✓ | | |
+| Pause and unpause | ✓ | | |
+| Change limits, tokens or the agent | ✓ | | |
+
+Each swap pays a 0.2% fee, fixed in the program.
+
+## What is proven, and what isn't
+
+There are two layers of proof. All of it rests on Lean's three standard axioms, with no `sorry`;
+[`CheckAxioms.lean`](vault/scripts/CheckAxioms.lean) prints the axioms behind each theorem.
+
+**About the program's own Lean code** ([`vault/Link/`](vault/Link)):
+
+| Promise | Theorem |
+|---|---|
+| Only the owner can withdraw, pause or change the settings | `withdraw_owner_only`, `pause_owner_only`, `configure_owner_only` |
+| A swap needs the vault's agent to sign, and the vault not to be paused | `swap_ok` |
+| Every buy fits the per-trade and daily limits; every sale fits the share limit | `swap_ok` |
+| Any swap the program accepts, the model accepts too, with the same amounts | `swap_buy_in_model`, `swap_sell_in_model` |
+
+**About the model**, a short description of the vault's rules ([`vault/Lumi/`](vault/Lumi)):
+
+| Promise | Theorem |
+|---|---|
+| The owner can always withdraw, paused or not | `owner_can_withdraw` |
+| A day's buys never add up to more than the daily limit, whatever the order of trades | `day_total_le_daily` |
+| A swap changes only the two tokens it trades | `swap_other_mints` |
+| A swap never changes the owner, the agent, the limits or the pause | `swap_keeps_control` |
+| The fee is never more than 1% | `buy_fee`, `sell_fee` |
+
+**Not proven:**
+
+- **That the compiled program matches its Lean source.** That relies on lean-svm's compiler, and is tested instead.
+- **Good trades.** Limits cap how much the agent can trade, not how well. A bad or stolen agent key could still trade at
+  poor prices inside your limits until you pause it.
+- **Profit.** Markets fall, and so can your balance.
+
+[`docs/VAULT.md`](docs/VAULT.md) has the full spec, every theorem and what the proofs take as given.
+
+## How it's tested
+
+- **Against the model:** 36 fixed cases, plus three random runs of thousands of steps. After every step the
+  compiled program and the model must agree on success or failure, and on balances, fees and the day's count.
+  The stand-in for Jupiter also misbehaves on purpose.
+- **Against real Jupiter:** the mainnet build bought and sold SOL, JUP, USELESS, MIHAO, LAMPORT, INSTAR and SOLC on a
+  local copy of mainnet, and held its limits and its pause.
+- **On devnet:** 28 of 28 checks, from opening a vault to withdrawing while paused.
+
+## How the agent decides
+
+The trading decisions are plain rules you can read in [`strategy.ts`](agent/src/strategy.ts), not a language model: take a
+first position, buy dips, take some profit. How far a price must move depends on the plan (steady, yield, swing or bold).
+
+Before trading, it works out what the trade would cost: the fee, plus how far the order would push the
+price. If the move doesn't cover that, it waits. It also looks at whether buyers or sellers led the last hour, and
+keeps orders small next to the pool ([`quant.ts`](shared/quant.ts)).
+
+A language model does two things: it writes up your plan from your answers, and explains trades in plain words. It
+doesn't choose the trades, and the vault's limits hold whatever the agent does.
+
+The strategy hasn't been backtested yet.
+
+## Repo layout
+
+| Folder | What's inside |
+|---|---|
+| [`vault/Program.lean`](vault/Program.lean) | the on-chain program: 13,224 bytes compiled, no heap |
+| [`vault/Lumi/`](vault/Lumi) | the model and its proofs |
+| [`vault/Link/`](vault/Link) | the proofs that tie the program to the model |
+| [`vault/litesvm/`](vault/litesvm) | the tests that run the compiled program |
+| [`agent/`](agent) | the trading agent: Node, TypeScript and Postgres |
+| [`shared/`](shared) | code to talk to the vault and Jupiter, and the cost rules |
+| [`docs/`](docs) | the details |
+
+## Run it yourself
+
+**The vault.** You need [Lean](https://lean-lang.org/install/) (through `elan`) and [Rust](https://rustup.rs) (through
+`rustup`); both pick the right version on their own. This checks the proofs, builds the program and runs its tests:
+
+```sh
+vault/scripts/test.sh
+```
+
+**The agent.** You need Node 22 or newer and a devnet keypair with about 0.01 SOL for fees:
+
+```sh
+npm ci
+AGENT_KEY_FILE=path/to/agent.json npm start -w @lumi/agent
+```
+
+It uses a built-in Postgres and the public devnet RPC unless told otherwise, and answers on
+`http://localhost:8787/health`. Keep key files outside the repo.
+[`docs/AGENT.md`](docs/AGENT.md) lists every setting and the API.
+
+## Status
+
+| | |
+|---|---|
+| ✅ | Vault program and proofs |
+| ✅ | Vault and agent running on devnet |
+| ✅ | Mainnet build tested against real Jupiter on a local copy |
+| ⬜ | Agent trading through Jupiter (today it uses a test exchange on devnet) |
+| ⬜ | Vault on mainnet |
+| ⬜ | Backtest of the strategy |
+| ⬜ | Proof that the compiled program matches its source |
+
+## Docs
+
+- [`VAULT.md`](docs/VAULT.md): the vault's spec, promises, proofs and tests
+- [`AGENT.md`](docs/AGENT.md): the agent, its API and settings
+- [`DEVNET.md`](docs/DEVNET.md): devnet addresses, builds and checks
+- [`DAY0.md`](docs/DAY0.md): the first test that a Lean vault can trade through Jupiter
+
+Built with [lean-svm](https://github.com/aeyakovenko/lean-svm) and
+[lean-solana-kit](https://github.com/MidTermDev/lean-solana-kit).

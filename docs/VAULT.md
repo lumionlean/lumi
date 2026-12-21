@@ -84,7 +84,7 @@ after Jupiter; no other vault token account is passed to Jupiter; at most 40 acc
 LiteSVM runs the program with the real SPL Token program and a stand-in for Jupiter (`vault/Mock.lean`, loaded
 at Jupiter's address), which can also misbehave.
 
-- 34 fixed cases: open (wrong bump, base not allowed, twice), buys and sells against every cap, a stranger or the
+- 36 fixed cases: open (wrong bump, base not allowed, twice), buys and sells against every cap, a stranger or the
   owner swapping, tokens not allowed, token for token, a route that names another vault account, a route that
   leaves a delegate, a program other than Jupiter, a fake authority, someone else's fee account, 40 and 41
   accounts, the owner's pause, withdraw-while-paused, agent replacement.
