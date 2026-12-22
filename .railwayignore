@@ -4,5 +4,5 @@ brand/
 docs/
 web/dist/
 web/public/
-agent/.data/
+agent/.data*/
 node_modules/

@@ -1,0 +1,19 @@
+{
+  "network": "mainnet",
+  "lumi": "HEdDjyoVYkiZ7TQfKrYMzpdir3rAy7bAaHH63aeTtgqd",
+  "exchange": "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+  "feeOwner": "EXrJb7kANasH2QuqJPiJyZkZn73koYr3DthP3AcZZjFS",
+  "tokens": {
+    "USDC": { "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "decimals": 6 },
+    "SOL": { "mint": "So11111111111111111111111111111111111111112", "decimals": 9 },
+    "JitoSOL": { "mint": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn", "decimals": 9 },
+    "JUP": { "mint": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", "decimals": 6 },
+    "RAY": { "mint": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R", "decimals": 6 },
+    "PYTH": { "mint": "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3", "decimals": 6 },
+    "USELESS": { "mint": "Dz9mQ9NzkBcCsuGPFJ3r1bS4wgqKMHBPiVuniW8Mbonk", "decimals": 6 },
+    "MIHAO": { "mint": "4CxjZyMNoF1p6eXHXHv1TWpS2X47CuUmLwtGe18spump", "decimals": 6, "token2022": true },
+    "LAMPORT": { "mint": "D4CzGsZgusVj2K8R1its5H8WWdo9mazbDwBc6qvsmfun", "decimals": 6, "token2022": true },
+    "INSTAR": { "mint": "9pxxZhzPLxn8ANm5oYd5zeMMBnW6K6uLWqHTTwGCpump", "decimals": 6, "token2022": true },
+    "SOLC": { "mint": "9Dhqtqn6CbMobNBcEZVDD6MUNJjsxdx4RNrtKWAUSoLC", "decimals": 6, "token2022": true }
+  }
+}

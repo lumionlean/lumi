@@ -6,41 +6,30 @@
 import http from "node:http";
 import nacl from "tweetnacl";
 import bs58 from "bs58";
-import { LAMPORTS_PER_SOL, PublicKey, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
-import {
-  BASE, NETWORK, PROGRAM, SYMS, balances, decodeState, connection, explain, loadVault, swapIxs, units, whole, type Sym, type VaultState,
-} from "@lumi/shared/vault";
+import { LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
+import { BASE, devnet, mainnet, type Sym, type VaultState } from "@lumi/shared/vault";
 import { config } from "./config";
 import { openDb, type Db } from "./db";
 import { rules, type Decider, type Goal } from "./strategy";
 import type { Market } from "@lumi/shared/quant";
 import { aiReady, allow, explainTrade, marketFacts, writeDesk, type TradeFacts } from "./ai";
-import { PRO, confirm as proConfirm, quote as proQuote, setup as openCheckout, status as proStatus, type ProSetup } from "./pro";
+import { Skip, Unsure, poolCost, tradeOnDevnet, tradeOnMainnet, type Fill, type Order } from "./trade";
+import { PRO, MAINNET_GENESIS, confirm as proConfirm, quote as proQuote, setup as openCheckout, status as proStatus, type ProSetup } from "./pro";
 
 // Pro checkout, on its own network; null while it is closed (set in main)
 let proSetup: ProSetup | null = null;
-const proNetwork = process.env.PRO_NETWORK === "mainnet" ? "mainnet" : "devnet";
+const proNetwork = config.mainnet || process.env.PRO_NETWORK === "mainnet" ? "mainnet" : "devnet";
 
+const { NETWORK, PROGRAM, SYMS, balances, decodeState, connection, explain, loadVault, units, whole } = config.mainnet ? mainnet : devnet;
 const conn = connection();
 const agent = config.agent;
 const decide: Decider = rules; // an AI model plugs in here later
 const GOALS: Goal[] = ["steady", "yield", "swing", "bold"];
 const log = (...a: unknown[]) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
-// ---------- prices: live mainnet prices for the test tokens, with a short history ----------
+// ---------- prices: live mainnet prices (for the test tokens too), with a short history ----------
 
-const MAINNET: Record<string, string> = {
-  SOL: "So11111111111111111111111111111111111111112",
-  JitoSOL: "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
-  JUP: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
-  RAY: "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
-  PYTH: "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3",
-  USELESS: "Dz9mQ9NzkBcCsuGPFJ3r1bS4wgqKMHBPiVuniW8Mbonk",
-  MIHAO: "4CxjZyMNoF1p6eXHXHv1TWpS2X47CuUmLwtGe18spump",
-  LAMPORT: "D4CzGsZgusVj2K8R1its5H8WWdo9mazbDwBc6qvsmfun",
-  INSTAR: "9pxxZhzPLxn8ANm5oYd5zeMMBnW6K6uLWqHTTwGCpump",
-  SOLC: "9Dhqtqn6CbMobNBcEZVDD6MUNJjsxdx4RNrtKWAUSoLC",
-};
+const MAINNET: Record<string, string> = Object.fromEntries(Object.entries(mainnet.NETWORK.tokens).filter(([s]) => s !== BASE).map(([s, t]) => [s, t.mint]));
 const usd: Record<string, number> = { USDC: 1 };
 /** each token's pool liquidity and last hour's order flow, from Jupiter, refreshed every minute */
 const market: Record<string, Market> = {};
@@ -57,10 +46,31 @@ async function readMarket() {
       if (!t) continue;
       const b = t.stats1h?.numBuys ?? 0;
       const s = t.stats1h?.numSells ?? 0;
-      market[sym] = { liquidity: t.liquidity, buyShare1h: b + s > 0 ? b / (b + s) : undefined };
+      market[sym] = { ...market[sym], liquidity: t.liquidity, buyShare1h: b + s > 0 ? b / (b + s) : undefined };
     }
   } catch (e) {
     log("market stats failed:", explain(e));
+  }
+}
+
+/** What the exchanges take on each token, from live quotes, one token every 30 seconds. Every desk decides with these. */
+let costTurn = 0;
+let costAt = 0;
+async function readCosts() {
+  if (Date.now() - costAt < 30_000) return;
+  costAt = Date.now();
+  const list = Object.keys(MAINNET);
+  // the first round reads them all, slowly; after that, one each time in turn
+  const due = costTurn === 0 ? list : [list[costTurn % list.length]];
+  costTurn++;
+  for (const sym of due) {
+    try {
+      market[sym] = { ...market[sym], pool: Math.round((await poolCost(sym as Sym)) * 1000) / 1000 };
+    } catch (e) {
+      log("no cost for", sym, explain(e));
+    }
+    // Jupiter's free API allows about 100 quotes in ten seconds (prices: 5), and trades need some of them
+    if (due.length > 1) await new Promise((r) => setTimeout(r, 1000));
   }
 }
 const history: Record<string, number[]> = {};
@@ -88,6 +98,9 @@ async function managedVaults(): Promise<VaultState[]> {
 
 // ---------- one vault, one tick ----------
 
+/** The plans in the site's words. */
+const GOAL_NAME: Record<Goal, string> = { steady: "grow slowly", yield: "earn while you wait", swing: "catch the moves", bold: "take big swings" };
+
 const lastTrade: Record<string, Record<string, number>> = {};
 const lastSkip: Record<string, number> = {};
 
@@ -101,7 +114,16 @@ async function record(db: Db, vault: string, e: { kind: string; sym?: string; us
 async function tickVault(db: Db, v: VaultState) {
   const key = v.address.toBase58();
   if (v.paused) return;
+  if (config.mainnet && !(await hasPro(db, v.owner.toBase58()))) {
+    // said once, at the end of the vault's list; said again only if something else has happened since
+    const why = "This wallet doesn't have Pro right now, so Lumi isn't trading. Your tokens are still in your vault, and you can withdraw them any time.";
+    const last = (await db.query<{ why: string }>("select why from events where vault = $1 order by at desc limit 1", [key]))[0];
+    if (last && last.why !== why) await record(db, key, { kind: "note", why });
+    return;
+  }
   const plan = (await db.query<{ goal: string }>("select goal from plans where vault = $1", [key]))[0];
+  // real money waits until the owner has signed a plan
+  if (config.mainnet && !plan) return;
   const goal = (GOALS.includes(plan?.goal as Goal) ? plan!.goal : "steady") as Goal;
   const bal = await balances(conn, v.authority);
   const held: Record<string, number> = {};
@@ -142,33 +164,42 @@ async function tickVault(db: Db, v: VaultState) {
 
   const sym = d.sym as Sym;
   const price = usd[sym];
-  let ixs;
-  let qty: number;
-  let dollars: number;
-  if (d.kind === "buy") {
-    dollars = Math.floor(d.usd * 100) / 100;
-    qty = dollars / price;
-    const out = units(sym, qty);
-    ixs = swapIxs(agent.publicKey, v, BASE, sym, units(BASE, dollars), out, (out * 99n) / 100n);
-  } else {
+  let amount: bigint;
+  if (d.kind === "buy") amount = units(BASE, Math.floor(d.usd * 100) / 100);
+  else {
     // stay a hair under the vault's sale cap, in whole units
     const capUnits = (bal[sym] * v.limits.maxSellBps) / 10000n;
     const wantUnits = units(sym, d.qty);
-    const inUnits = wantUnits < capUnits ? wantUnits : capUnits;
-    qty = whole(sym, inUnits);
-    dollars = qty * price;
-    const out = units(BASE, Math.floor(dollars * 1e6) / 1e6);
-    ixs = swapIxs(agent.publicKey, v, sym, BASE, inUnits, out, (out * 99n) / 100n);
+    amount = wantUnits < capUnits ? wantUnits : capUnits;
   }
+  const order: Order = { side: d.kind, sym, amount, price, pool: market[sym]?.pool };
 
   if (config.dryRun) {
-    log(key.slice(0, 6), "dry run", d.kind, sym, dollars.toFixed(2), d.why);
+    log(key.slice(0, 6), "dry run", d.kind, sym, whole(d.kind === "buy" ? BASE : sym, amount), d.why);
     return;
   }
+  let fill: Fill;
   try {
-    const sig = await sendAndConfirmTransaction(conn, new Transaction().add(...ixs), [agent], { commitment: "confirmed" });
+    fill = config.mainnet ? await tradeOnMainnet(conn, agent, v, order) : await tradeOnDevnet(conn, agent, v, order, units, whole);
+  } catch (e) {
+    (lastTrade[key] ??= {})[sym] = now; // don't retry the same thing every tick
+    if (e instanceof Skip) {
+      const k = `${key}:${sym}:route`;
+      if ((lastSkip[k] ?? 0) > now - 30 * 60_000) return;
+      lastSkip[k] = now;
+      await record(db, key, { kind: "skip", sym, why: e.message });
+      log(key.slice(0, 6), "skip", e.message);
+      return;
+    }
+    const why = explain(e);
+    await record(db, key, { kind: "error", sym, why: e instanceof Unsure ? e.message : `Tried to ${d.kind} ${sym}, but it didn't go through: ${why}` });
+    log(key.slice(0, 6), "failed", d.kind, sym, why);
+    return;
+  }
+  const { sig, qty, dollars } = fill;
+  try {
     (lastTrade[key] ??= {})[sym] = now;
-    await record(db, key, { kind: d.kind, sym, usd: dollars, qty, price, sig, why: d.why });
+    await record(db, key, { kind: d.kind, sym, usd: dollars, qty, price: dollars / qty, sig, why: d.why });
     if (aiReady()) {
       // the note comes a few seconds later; the rule's own line stands until then, or for good if this fails
       const h = history[sym] ?? [];
@@ -196,12 +227,12 @@ async function tickVault(db: Db, v: VaultState) {
     );
     log(key.slice(0, 6), d.kind, sym, `$${dollars.toFixed(2)}`, sig.slice(0, 10));
   } catch (e) {
-    (lastTrade[key] ??= {})[sym] = now; // don't retry the same thing every tick
-    const why = explain(e);
-    await record(db, key, { kind: "error", sym, why: `Tried to ${d.kind} ${sym}, but it didn't go through: ${why}` });
-    log(key.slice(0, 6), "failed", d.kind, sym, why);
+    // the trade itself landed; only the bookkeeping failed
+    log(key.slice(0, 6), "traded, but couldn't save it:", sig, explain(e));
   }
 }
+
+const hasPro = async (db: Db, wallet: string) => config.proAllow.includes(wallet) || (await proStatus(db, "mainnet", wallet)).pro;
 
 // ---------- the API the site reads ----------
 
@@ -233,9 +264,14 @@ function api(db: Db) {
         const plan = (await db.query("select goal, updated_at from plans where vault = $1", [m[1]]))[0] ?? null;
         return send(res, origin, 200, { plan, events: rows });
       }
+      // what the exchanges take each way on each token, in %, for the paper desk
+      if (req.method === "GET" && url.pathname === "/costs") return send(res, origin, 200, Object.fromEntries(Object.entries(market).filter(([, m]) => m.pool !== undefined).map(([k, m]) => [k, m.pool])));
       if (req.method === "GET" && url.pathname === "/desk") return send(res, origin, 200, { ai: aiReady() });
       const pm = url.pathname.match(/^\/pro\/([1-9A-HJ-NP-Za-km-z]{32,44})$/);
-      if (req.method === "GET" && pm) return send(res, origin, 200, { ...(await proStatus(db, proNetwork, pm[1])), checkout: !!proSetup, network: proNetwork });
+      if (req.method === "GET" && pm) {
+        const st = await proStatus(db, proNetwork, pm[1]);
+        return send(res, origin, 200, { ...st, pro: st.pro || (config.mainnet && config.proAllow.includes(pm[1])), checkout: !!proSetup, network: proNetwork });
+      }
       if (req.method === "GET" && url.pathname === "/pro") return send(res, origin, 200, { ...PRO, checkout: !!proSetup, network: proNetwork });
       if (req.method === "POST" && (url.pathname === "/pro/quote" || url.pathname === "/pro/confirm")) {
         if (!proSetup) return send(res, origin, 503, { error: "Checkout isn't open yet." });
@@ -309,7 +345,7 @@ function api(db: Db) {
           "insert into plans (vault, owner, goal, updated_at) values ($1,$2,$3,$4) on conflict (vault) do update set goal = $3, updated_at = $4",
           [fields.vault, v.owner.toBase58(), fields.goal, Date.now()],
         );
-        await record(db, fields.vault, { kind: "note", why: `Plan set: ${fields.goal}.` });
+        await record(db, fields.vault, { kind: "note", why: `Plan set: ${GOAL_NAME[fields.goal as Goal]}.` });
         return send(res, origin, 200, { ok: true });
       }
       send(res, origin, 404, { error: "Not found." });
@@ -322,8 +358,12 @@ function api(db: Db) {
 // ---------- start ----------
 
 async function main() {
-  const db = await openDb(config.databaseUrl);
-  proSetup = await openCheckout({ conn, usdcMint: NETWORK.tokens.USDC.mint, usdcDecimals: NETWORK.tokens.USDC.decimals }).catch((e) => {
+  if (config.mainnet && !(process.env.LUMI_FORK === "1" && /^http:\/\/127\.0\.0\.1:/.test(conn.rpcEndpoint)) && (await conn.getGenesisHash()) !== MAINNET_GENESIS) {
+    throw new Error("LUMI_NETWORK is mainnet, but SOLANA_RPC isn't.");
+  }
+  const db = await openDb(config.databaseUrl, config.mainnet);
+  // the mainnet agent only ever sells Pro for real money
+  proSetup = config.mainnet && process.env.PRO_NETWORK !== "mainnet" ? null : await openCheckout({ conn, usdcMint: NETWORK.tokens.USDC.mint, usdcDecimals: NETWORK.tokens.USDC.decimals }).catch((e) => {
     log("checkout closed:", String((e as Error).message).replace(/https?:\S+/g, "<rpc>"));
     return null;
   });
@@ -343,6 +383,7 @@ async function main() {
     try {
       await readPrices();
       await readMarket();
+      readCosts(); // on its own time: trading doesn't wait for it
       const sol = (await conn.getBalance(agent.publicKey)) / LAMPORTS_PER_SOL;
       if (sol < 0.01) {
         log(`agent has ${sol} SOL; needs at least 0.01 for fees`);

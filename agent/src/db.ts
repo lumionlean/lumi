@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 export type Db = {
   query: <T = Record<string, unknown>>(sql: string, params?: unknown[]) => Promise<T[]>;
-  /** Only one agent may trade at a time; false if another copy holds the lock. */
+  /** Only one agent may trade on each network at a time; false if another copy holds the lock. */
   lock: () => Promise<boolean>;
 };
 
@@ -42,7 +42,7 @@ create table if not exists basis (
 );
 ` + PRO_SCHEMA;
 
-export async function openDb(url: string): Promise<Db> {
+export async function openDb(url: string, mainnet = false): Promise<Db> {
   if (url) {
     const { default: pg } = await import("pg");
     const pool = new pg.Pool({ connectionString: url, max: 4, ssl: url.includes("localhost") ? undefined : { rejectUnauthorized: false } });
@@ -53,13 +53,13 @@ export async function openDb(url: string): Promise<Db> {
       lock: async () => {
         // a session-level advisory lock, held for as long as this process keeps its connection
         held ??= await pool.connect();
-        const r = await held.query("select pg_try_advisory_lock(7715) as ok");
+        const r = await held.query("select pg_try_advisory_lock($1) as ok", [mainnet ? 7716 : 7715]);
         return r.rows[0].ok === true;
       },
     };
   }
   const { PGlite } = await import("@electric-sql/pglite");
-  const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", ".data");
+  const dir = process.env.PGLITE_DIR ?? path.join(path.dirname(fileURLToPath(import.meta.url)), "..", mainnet ? ".data-mainnet" : ".data");
   const db = new PGlite(dir);
   await db.exec(SCHEMA);
   return {

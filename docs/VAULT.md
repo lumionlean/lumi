@@ -99,6 +99,27 @@ the pause, and the owner withdrawing while paused.
 
 `vault/scripts/test.sh` runs the proofs, the scenarios, the builds and all tests.
 
+## On mainnet
+
+Deployed on 22 December 2026.
+
+| | |
+|---|---|
+| Program | `HEdDjyoVYkiZ7TQfKrYMzpdir3rAy7bAaHH63aeTtgqd` |
+| Size and SHA-256 | 13,224 bytes, `f8c792e52584c9aff7aebb80c263ec0d046b9fd1108dc8bb2fdc1d10b2287593` |
+| Only exchange it calls | Jupiter, `JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4` |
+| Fee owner | `EXrJb7kANasH2QuqJPiJyZkZn73koYr3DthP3AcZZjFS` |
+| Can be updated by | `k2afvuoPz7fYFyvWc4CHqDjJdbME6QsTYL1joYzQpvW`, until it's frozen |
+
+It is `Program.lean` with that fee owner. To check it, build it and compare it with what's on chain:
+
+    sh vault/scripts/build-net.sh mainnet JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4 EXrJb7kANasH2QuqJPiJyZkZn73koYr3DthP3AcZZjFS
+    solana program dump HEdDjyoVYkiZ7TQfKrYMzpdir3rAy7bAaHH63aeTtgqd onchain.so --url mainnet-beta
+    shasum -a 256 vault/build/lumi-mainnet.so onchain.so
+
+The Solana CLI must be 4.x: older ones can't read sBPF v3. `agent/scripts/live.ts` asks the live program to open, pause and
+reconfigure a vault, in simulation only.
+
 ## The program, proved (`vault/Link/`)
 
 The proofs above are about the model. These are about the program itself: its Lean source, with the meaning
@@ -132,4 +153,4 @@ What these proofs take as given:
 ### Not yet
 
 - A proof that the compiled program matches its Lean source.
-- Mainnet itself, and whether to launch upgradeable or frozen.
+- Real trades through the mainnet program, and freezing it.

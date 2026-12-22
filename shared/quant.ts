@@ -2,7 +2,8 @@
  * What a trade costs, and whether the order flow agrees with it. Shared by the paper desk and the agent so both
  * decide the same way.
  *
- * Costs: Lumi's 0.2% fee on each side, plus price impact. Impact assumes a constant-product pool holding half its
+ * Costs: Lumi's 0.2% fee on each side, what the exchanges on the route charge (measured from live quotes), plus price
+ * impact. Impact assumes a constant-product pool holding half its
  * liquidity on each side: buying $x from a side worth R moves the price about x / (R + x). Real pools (concentrated
  * liquidity, several pools behind one route) are often cheaper, so this is a careful upper estimate.
  *
@@ -27,6 +28,8 @@ export type Market = {
   liquidity?: number;
   /** share of last hour's trades that were buys, 0..1 */
   buyShare1h?: number;
+  /** what the exchanges take each way, in %: half of what buying $25 and selling it straight back would lose */
+  pool?: number;
 };
 
 export type Flow = "buyers" | "even" | "sellers" | "unknown";
@@ -46,8 +49,9 @@ export function impactPct(usd: number, m?: Market) {
 
 export function costs(usd: number, m?: Market) {
   const impact = impactPct(usd, m);
-  const oneWay = FEE_PCT + impact;
-  return { impact, oneWay, roundTrip: 2 * oneWay };
+  const pool = Math.max(0, m?.pool ?? 0);
+  const oneWay = FEE_PCT + pool + impact;
+  return { impact, pool, oneWay, roundTrip: 2 * oneWay };
 }
 
 /** The biggest order that moves the price at most MAX_IMPACT_PCT. */

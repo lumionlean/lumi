@@ -41,8 +41,13 @@ export type JupQuote = {
 };
 type JupIx = { programId: string; accounts: { pubkey: string; isSigner: boolean; isWritable: boolean }[]; data: string };
 
+/** Asks again, twice at most, when the free API says it's being asked too quickly. Nothing here changes anything. */
 async function get<T>(url: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(url, { ...init, signal: AbortSignal.timeout(10_000) });
+  let r = await fetch(url, { ...init, signal: AbortSignal.timeout(10_000) });
+  for (let i = 1; r.status === 429 && i <= 2; i++) {
+    await new Promise((ok) => setTimeout(ok, 1500 * i));
+    r = await fetch(url, { ...init, signal: AbortSignal.timeout(10_000) });
+  }
   const d = (await r.json().catch(() => ({}))) as T & { error?: string };
   if (!r.ok || d.error) throw new Error(`Jupiter: ${d.error ?? r.status}`);
   return d;
@@ -96,26 +101,55 @@ export function wrapRoute(s: VaultSwap, jup: JupIx, minOut: bigint): Transaction
 }
 
 /**
- * Quote and build a swap, with Jupiter's own accounts holding any token in the middle of the route: the vault refuses
- * to hand a third token account of its own to a route. Asks for simpler routes until one fits the program.
+ * Quote and build a swap the vault will accept. A route through a middle token has to hold it in Jupiter's own
+ * accounts (`useSharedAccounts`): the vault refuses to hand a third token account of its own to a route. A few
+ * exchanges can't do that, so a route that uses them is asked for again without them. Asks for simpler routes until
+ * one fits the program.
  */
 export async function vaultSwap(conn: Connection, s: VaultSwap) {
-  for (const maxAccounts of [44, 34, 26, 20]) {
-    const quote = await jupQuote(s.input.mint, s.output.mint, s.amount, s.slippageBps, maxAccounts, s.excludeDexes);
+  const avoid = new Set((s.excludeDexes ?? "").split(",").filter(Boolean));
+  const sizes = [44, 34, 26, 20];
+  for (let size = 0, tries = 0; size < sizes.length && tries < 8; tries++) {
+    const quote = await jupQuote(s.input.mint, s.output.mint, s.amount, s.slippageBps, sizes[size], [...avoid].join(","));
     if (BigInt(quote.inAmount) !== s.amount) throw new Error("Jupiter quoted another amount.");
-    const r = await get<{ swapInstruction: JupIx; addressLookupTableAddresses?: string[] }>(`${API}/swap-instructions`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ quoteResponse: quote, userPublicKey: s.authority.toBase58(), wrapAndUnwrapSol: false, skipUserAccountsRpcCalls: true, useSharedAccounts: true }),
-    });
-    const ix = wrapRoute(s, r.swapInstruction, BigInt(quote.otherAmountThreshold));
-    if (!ix) continue;
-    const tables: AddressLookupTableAccount[] = [];
-    for (const a of r.addressLookupTableAddresses ?? []) {
-      const t = (await conn.getAddressLookupTable(new PublicKey(a))).value;
-      if (t) tables.push(t);
+    const hops = quote.routePlan.map((p) => p.swapInfo.label);
+    let r: { swapInstruction: JupIx; addressLookupTableAddresses?: string[] };
+    try {
+      r = await get(`${API}/swap-instructions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ quoteResponse: quote, userPublicKey: s.authority.toBase58(), wrapAndUnwrapSol: false, skipUserAccountsRpcCalls: true, useSharedAccounts: hops.length > 1 }),
+      });
+    } catch (e) {
+      if (!/shared accounts/i.test(String(e))) throw e;
+      const odd = hops.filter((h) => !SHARES.has(h));
+      if (odd.length) odd.forEach((h) => avoid.add(h));
+      else size++;
+      continue;
     }
-    return { quote, ix, tables, accounts: ix.keys.length, route: quote.routePlan.map((p) => p.swapInfo.label).join(" > ") };
+    const ix = wrapRoute(s, r.swapInstruction, BigInt(quote.otherAmountThreshold));
+    if (!ix) {
+      size++;
+      continue;
+    }
+    const tables = await lookupTables(conn, r.addressLookupTableAddresses ?? []);
+    return { quote, ix, tables, accounts: ix.keys.length, route: hops.join(" > ") };
   }
   throw new Error("No route small enough for the vault right now.");
 }
+
+const kept = new Map<string, { at: number; table: AddressLookupTableAccount }>();
+/** The address tables a route needs, read in one call and kept for ten minutes: they rarely change. */
+async function lookupTables(conn: Connection, list: string[]) {
+  const old = list.filter((a) => (kept.get(a)?.at ?? 0) < Date.now() - 600_000);
+  if (old.length) {
+    const infos = await conn.getMultipleAccountsInfo(old.map((a) => new PublicKey(a)));
+    infos.forEach((x, i) => {
+      if (x) kept.set(old[i], { at: Date.now(), table: new AddressLookupTableAccount({ key: new PublicKey(old[i]), state: AddressLookupTableAccount.deserialize(x.data) }) });
+    });
+  }
+  return list.flatMap((a) => kept.get(a)?.table ?? []);
+}
+
+/** Exchanges seen working in a route that uses Jupiter's shared accounts; never the ones to leave out. */
+const SHARES = new Set(["Raydium CLMM", "Raydium CP", "Whirlpool", "Meteora DLMM", "Meteora DLMM Pro", "PancakeSwap", "Pump.fun Amm"]);

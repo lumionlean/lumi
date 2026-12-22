@@ -11,7 +11,8 @@ while you've paused it. Those rules are enforced on chain by a program written i
 
 This repo holds the vault, its proofs and the agent. The website is kept separately.
 
-It runs on Solana devnet with test tokens. It isn't on mainnet yet and hasn't been audited.
+The vault program is on Solana mainnet ([details](docs/VAULT.md#on-mainnet)), and can still be updated until it's frozen. The agent
+trades on devnet with test tokens for now. Nothing here has been audited.
 
 ## How it works
 
@@ -75,8 +76,9 @@ There are two layers of proof. All of it rests on Lean's three standard axioms, 
 - **Against the model:** 36 fixed cases, plus three random runs of thousands of steps. After every step the
   compiled program and the model must agree on success or failure, and on balances, fees and the day's count.
   The stand-in for Jupiter also misbehaves on purpose.
-- **Against real Jupiter:** the mainnet build bought and sold SOL, JUP, USELESS, MIHAO, LAMPORT, INSTAR and SOLC on a
-  local copy of mainnet, and held its limits and its pause.
+- **Against real Jupiter:** on local copies of mainnet, the mainnet build bought and sold all ten tokens through the agent's
+  own trading code, and held its limits and its pause. A full rehearsal ([`rehearse.ts`](agent/scripts/rehearse.ts)) deploys it,
+  opens vaults, lets the agent trade and takes everything back out.
 - **On devnet:** 28 of 28 checks, from opening a vault to withdrawing while paused.
 
 ## How the agent decides
@@ -84,9 +86,9 @@ There are two layers of proof. All of it rests on Lean's three standard axioms, 
 The trading decisions are plain rules you can read in [`strategy.ts`](agent/src/strategy.ts), not a language model: take a
 first position, buy dips, take some profit. How far a price must move depends on the plan (steady, yield, swing or bold).
 
-Before trading, it works out what the trade would cost: the fee, plus how far the order would push the
-price. If the move doesn't cover that, it waits. It also looks at whether buyers or sellers led the last hour, and
-keeps orders small next to the pool ([`quant.ts`](shared/quant.ts)).
+Before trading, it works out what the trade would cost: Lumi's fee, what the exchanges take, and how far the order would
+push the price. If the move doesn't cover that, it waits. It also looks at whether buyers or sellers led the last hour, and
+keeps orders small next to the pool ([`quant.ts`](shared/quant.ts)) and next to the vault: 5–10% of it at most.
 
 A language model does two things: it writes up your plan from your answers, and explains trades in plain words. It
 doesn't choose the trades, and the vault's limits hold whatever the agent does.

@@ -10,7 +10,7 @@ keys/
 .DS_Store
 *.tsbuildinfo
 vault/ProgramNet.lean
-agent/.data/
+agent/.data*/
 .env
 
 .vercel

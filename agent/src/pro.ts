@@ -18,7 +18,7 @@ const SOL_MINT = "So11111111111111111111111111111111111111112";
 
 export type ProSetup = { receiver: PublicKey; usdcMint: PublicKey; usdcDecimals: number; network: string; conn: Connection };
 
-const MAINNET_GENESIS = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
+export const MAINNET_GENESIS = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
 
 /**
  * Checkout has its own network, apart from the one the agent trades on. PRO_NETWORK=mainnet needs its own receiver

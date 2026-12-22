@@ -42,14 +42,24 @@ const STYLE: Record<Goal, { dip: number; take: number; seed: string[] }> = {
   bold: { dip: 0.12, take: 0.35, seed: ["SOL", "USELESS", "MIHAO"] },
 };
 
+/**
+ * The most one buy may be, as a share of everything in the vault: the same shares the plan's limits start from
+ * (web/src/lib/profile.ts). The vault's own limits are in dollars, so on a small vault they could allow all of it.
+ */
+const SHARE: Record<Goal, number> = { steady: 0.05, yield: 0.08, swing: 0.1, bold: 0.1 };
+/** Below this a trade is hardly worth making, so a tiny vault trades in pieces of $5. */
+const SMALLEST = 5;
+
 const COOLDOWN = 3 * 60_000;
 const FEE = 0.002;
 
 export const rules: Decider = (c) => {
   const style = STYLE[c.goal] ?? STYLE.steady;
   const cash = c.held[c.base] ?? 0;
-  const room = Math.min(c.maxBuy * 0.8, c.dailyLeft, cash / (1 + FEE) - 0.01);
   const others = c.allowed.filter((s) => s !== c.base && c.usd[s] > 0);
+  const worth = others.reduce((t, s) => t + (c.held[s] ?? 0) * c.usd[s], cash);
+  const piece = Math.max(SMALLEST, worth * (SHARE[c.goal] ?? SHARE.steady));
+  const room = Math.min(c.maxBuy * 0.8, piece, c.dailyLeft, cash / (1 + FEE) - 0.01);
 
   // nothing held yet: a first position, so the plan has something to work with
   const holding = others.some((s) => (c.held[s] ?? 0) * c.usd[s] >= 1);

@@ -12,6 +12,10 @@ function agentKey(): Keypair {
 
 export const config = {
   agent: agentKey(),
+  /** Which vaults this copy trades. Devnet and mainnet run as two services with two keys, never as one. */
+  mainnet: process.env.LUMI_NETWORK === "mainnet",
+  /** Wallets the mainnet agent trades for without Pro, for our own testing. Comma separated. */
+  proAllow: (process.env.PRO_ALLOW ?? "").split(",").map((s) => s.trim()).filter(Boolean),
   /** Postgres in production; an embedded Postgres in agent/.data when unset. */
   databaseUrl: process.env.DATABASE_URL ?? "",
   port: Number(process.env.PORT ?? 8787),

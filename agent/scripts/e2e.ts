@@ -59,7 +59,7 @@ check("the vault counted it", v.spent > 0n && v.spent <= units("USDC", 40), `spe
 
 await send([pauseIx(owner.publicKey, state.publicKey, true)], [owner]);
 const before = events.length;
-await sleep(35000);
+await sleep(Number(process.env.E2E_WAIT_MS ?? 35000)); // at least two of the agent's looks
 events = ((await (await fetch(`${API}/vaults/${state.publicKey.toBase58()}/events`)).json()) as { events: Ev[] }).events;
 check("paused: the agent stops", events.length === before);
 
